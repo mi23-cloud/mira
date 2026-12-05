@@ -121,7 +121,7 @@
   var DEV = false;
   var DEV_HOST = "";
   var DEV_PLEX_URL = "";
-  var VERSION = "1.1.2";
+  var VERSION = "1.1.1";
 
   // app/js/router.js
   var router_exports = {};
@@ -921,7 +921,6 @@
   function hub(id, title, type, list) {
     return { hubIdentifier: id, title, type, size: list.length, Metadata: list };
   }
-  var RECENT_MAX = 30;
   var IptvServer = class extends Server {
     constructor(saved2, kind) {
       super({ uri: saved2.uri || "", token: "", name: saved2.name, id: "manual" });
@@ -971,11 +970,6 @@
         if (!cat) return this.categoryItems(kind, adultMode() === "hide" ? this.visible(all) : all);
         const list = this.visible(all);
         if (cat === "fav") return list.filter((i) => this.isFav(i.ratingKey));
-        if (cat === "recent") {
-          const byKey = new Map();
-          list.forEach((i) => byKey.set(i.ratingKey, i));
-          return this.recentKeys().map((k) => byKey.get(k)).filter(Boolean);
-        }
         if (cat === "all") return list;
         const inCat = list.filter((i) => String(i.catId) === cat);
         return kind === "live" ? applyChannelOrder(this, cat, inCat) : inCat;
@@ -998,9 +992,6 @@
       if (kind === "live") {
         const n = shown.filter((i) => this.isFav(i.ratingKey)).length;
         if (n) items.splice(1, 0, this.categoryItem(kind, "fav", "Favorites", n));
-        const present = new Set(shown.map((i) => i.ratingKey));
-        const rn = this.recentKeys().filter((k) => present.has(k)).length;
-        if (rn) items.splice(1, 0, this.categoryItem(kind, "recent", "Recent", rn));
       }
       return items;
     }
@@ -1013,7 +1004,7 @@
         title,
         titleSort: title,
         locked,
-        thumb: placeholder(title + (locked ? "\nLocked" : count == null ? "" : "\n" + count + " " + (sec.noun === "channels" ? count === 1 ? "channel" : "channels" : count === 1 ? "title" : "titles")), id === "all" ? 190 : id === "fav" ? 44 : id === "recent" ? 210 : LANG_HUE[languageRank(title)] + hash(title) % 16 - 8),
+        thumb: placeholder(title + (locked ? "\nLocked" : count == null ? "" : "\n" + count + " " + (sec.noun === "channels" ? count === 1 ? "channel" : "channels" : count === 1 ? "title" : "titles")), id === "all" ? 190 : id === "fav" ? 44 : LANG_HUE[languageRank(title)] + hash(title) % 16 - 8),
         art: "",
         sectionKey: kind + ":" + id,
         sectionType: sec.type,
@@ -1054,28 +1045,6 @@
       if (!item || !item.live) return;
       const slim = { ratingKey: item.ratingKey, type: "movie", live: true, title: item.title, thumb: item.thumb, thumbBare: item.thumbBare, logo: item.logo, cat: item.cat, catId: item.catId };
       set(this.favKey().replace("fav.", "last."), slim);
-      this.pushRecent(item.ratingKey);
-    }
-    // --- recently watched channels (newest first, kept on this device, per provider account) ---
-    recentKey() {
-      return this.favKey().replace("fav.", "recent.");
-    }
-    recentKeys() {
-      const v = get(this.recentKey(), []);
-      return Array.isArray(v) ? v : [];
-    }
-    pushRecent(key) {
-      if (key == null) return;
-      const list = this.recentKeys().filter((k) => k !== key);
-      list.unshift(key);
-      set(this.recentKey(), list.slice(0, RECENT_MAX));
-      this.recentRev = (this.recentRev || 0) + 1;
-      this.favRev = (this.favRev || 0) + 1;
-    }
-    clearRecent() {
-      set(this.recentKey(), []);
-      this.recentRev = (this.recentRev || 0) + 1;
-      this.favRev = (this.favRev || 0) + 1;
     }
     lastLive() {
       return get(this.favKey().replace("fav.", "last."), null);
@@ -10489,7 +10458,7 @@
       if (!chans.length) {
         chsBox.innerHTML = "";
         chPool.length = 0;
-        h("div", "lb-empty", chsBox).textContent = loadId ? "Loading\u2026" : cats[ci] && String(cats[ci].sectionKey) === "live:recent" ? "No recent channels yet. Channels you watch will appear here." : cats[ci] && String(cats[ci].sectionKey) === "live:fav" ? "No favorites yet. Hold OK on a channel for 3 seconds to add it." : "No channels";
+        h("div", "lb-empty", chsBox).textContent = loadId ? "Loading\u2026" : cats[ci] && String(cats[ci].sectionKey) === "live:fav" ? "No favorites yet. Hold OK on a channel for 3 seconds to add it." : "No channels";
         setText(chsPos, "");
         return;
       }
@@ -10750,16 +10719,11 @@
     }
     // "Favorites" is always listed (right after "All"), even while it is still empty.
     function withFav(list) {
+      if (list.some((x) => String(x.sectionKey) === "live:fav")) return list;
       const out = list.slice();
-      const has = (k) => out.some((x) => String(x.sectionKey) === k);
-      if (!has("live:recent")) out.splice(Math.min(1, out.length), 0, { ratingKey: "cat:live:recent", type: "category", title: "Recent", titleSort: "Recent", sectionKey: "live:recent", count: 0 });
-      if (!has("live:fav")) {
-        const ri = out.findIndex((x) => String(x.sectionKey) === "live:recent");
-        out.splice(ri + 1, 0, { ratingKey: "cat:live:fav", type: "category", title: "Favorites", titleSort: "Favorites", sectionKey: "live:fav", count: 0 });
-      }
+      out.splice(Math.min(1, out.length), 0, { ratingKey: "cat:live:fav", type: "category", title: "Favorites", titleSort: "Favorites", sectionKey: "live:fav", count: 0 });
       return out;
     }
-    let seenRecent = server.recentRev;
     function refreshCats() {
       const curKey = cats[ci] ? cats[ci].sectionKey : "";
       server.items("live", 0, 1e5).then((r) => {
@@ -10846,12 +10810,6 @@
         el3.style.transition = "";
         el3.style.opacity = "";
         document.documentElement.classList.add("lb-on");
-        if (server.recentRev !== seenRecent) {
-          seenRecent = server.recentRev;
-          refreshCats();
-          const rc = cats[ci];
-          if (rc && String(rc.sectionKey) === "live:recent") selectCat();
-        }
         paintAll();
         schedulePreview();
         resumePreview();
@@ -11137,7 +11095,7 @@
     }
     server.items("live", 0, 1e5).then((r) => {
       if (!alive) return;
-      cats = (r.items || []).filter((x) => x.type === "category" && !/:(all|fav|recent)$/.test(String(x.sectionKey)));
+      cats = (r.items || []).filter((x) => x.type === "category" && !/:(all|fav)$/.test(String(x.sectionKey)));
       ci = 0;
       if (cats.length) loadChans();
       else paintAll();
@@ -11725,8 +11683,6 @@
     "Welcome to MIRA PLAYER": ["\u0623\u0647\u0644\u064b\u0627 \u0628\u0643 \u0641\u064a MIRA PLAYER", "Bienvenido a MIRA PLAYER", "Willkommen bei MIRA PLAYER", "Bienvenue sur MIRA PLAYER"],
     "\u2039 Back": ["\u203a \u0631\u062c\u0648\u0639", "\u2039 Atr\u00e1s", "\u2039 Zur\u00fcck", "\u2039 Retour"],
     "\u2191 \u2193 move   Enter select   Esc back   or click an option": ["\u2191 \u2193 \u062a\u0646\u0642\u0644   Enter \u0627\u062e\u062a\u064a\u0627\u0631   Esc \u0631\u062c\u0648\u0639   \u0623\u0648 \u0627\u0636\u063a\u0637 \u062e\u064a\u0627\u0631\u064b\u0627", "\u2191 \u2193 mover   Enter seleccionar   Esc atr\u00e1s   o haz clic en una opci\u00f3n", "\u2191 \u2193 bewegen   Enter ausw\u00e4hlen   Esc zur\u00fcck   oder Option anklicken", "\u2191 \u2193 d\u00e9placer   Entr\u00e9e s\u00e9lectionner   \u00c9chap retour   ou cliquer sur une option"],
-    "Recent": ["\u0627\u0644\u0623\u062e\u064a\u0631\u0629", "Recientes", "Zuletzt", "R\u00e9cents"],
-    "No recent channels yet. Channels you watch will appear here.": ["\u0644\u0627 \u062a\u0648\u062c\u062f \u0642\u0646\u0648\u0627\u062a \u062d\u062f\u064a\u062b\u0629 \u0628\u0639\u062f. \u0627\u0644\u0642\u0646\u0648\u0627\u062a \u0627\u0644\u062a\u064a \u062a\u0634\u0627\u0647\u062f\u0647\u0627 \u0633\u062a\u0638\u0647\u0631 \u0647\u0646\u0627.", "A\u00fan no hay canales recientes. Los canales que veas aparecer\u00e1n aqu\u00ed.", "Noch keine zuletzt gesehenen Sender. Gesehene Sender erscheinen hier.", "Aucune cha\u00eene r\u00e9cente. Les cha\u00eenes regard\u00e9es appara\u00eetront ici."],
     "Favorites": ["\u0627\u0644\u0645\u0641\u0636\u0644\u0629", "Favoritos", "Favoriten", "Favoris"],
     "Search": ["\u0628\u062d\u062b", "Buscar", "Suchen", "Rechercher"],
     "Search channels": ["\u0628\u062d\u062b \u0641\u064a \u0627\u0644\u0642\u0646\u0648\u0627\u062a", "Buscar canales", "Sender suchen", "Rechercher des cha\u00eenes"],
