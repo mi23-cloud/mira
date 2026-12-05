@@ -7,10 +7,10 @@
   "support": "",
   "activationServer": "",
   "update": {
-    "version": "1.0.3",
+    "version": "1.1.2",
     "url": "https://raw.githubusercontent.com/mi23-cloud/mira/main/app.bundle.js",
-    "sig": "lGvzpz+yj+InJqWOcpzBVeYQu8v+iyLQC1h8w2C4Zwns1znyBRXNM7w7Oy0nEvFf7UOMYWl3/ibFkN9ZGp4qCg==",
-    "notes": "Champions Blue أفتح، اشتراكات اللوحة تظهر باسم Provider فقط",
-    "size": 464922
+    "sig": "",
+    "notes": "إضافة قائمة Recent (آخر القنوات المشاهدة) فوق المفضلة",
+    "size": 475565
   }
 }
