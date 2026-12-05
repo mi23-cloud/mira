@@ -121,7 +121,7 @@
   var DEV = false;
   var DEV_HOST = "";
   var DEV_PLEX_URL = "";
-  var VERSION = "1.0.3";
+  var VERSION = "1.1.1";
 
   // app/js/router.js
   var router_exports = {};
@@ -2960,6 +2960,15 @@
           setTransform(tile.el, "translateX(" + c * this.stepX + "px)");
           rowEl.appendChild(tile.el);
           tiles.push(tile);
+          const col2 = c;
+          tile.el.addEventListener("click", () => {
+            const slot = this.rows.find((x) => x.tiles[col2] === tile);
+            if (!slot || slot.row < 0) return;
+            const i = slot.row * this.cols + col2;
+            if (i >= this.total) return;
+            if (i !== this.index) this.focusIndex(i);
+            this.select();
+          });
         }
         this.rows.push({ el: rowEl, tiles, row: -1 });
       }
@@ -3070,7 +3079,7 @@
     const el3 = h("div", "screen library");
     const ambience = useAmbience();
     const head = h("header", "lib-head", el3);
-    h("h1", "lib-title", head).textContent = section.title;
+    h("h1", "lib-title", head).textContent = T(section.title);
     const count = h("div", "lib-count", head);
     const sortEl = h("div", "lib-sort", head);
     if (!document.getElementById("zp-lib2")) {
@@ -3152,7 +3161,7 @@
             grid.refresh();
           }
           if (p === 0 && res.items[0]) {
-            setText(sortEl, res.items[0].type === "category" ? "Provider order" : "Sorted by " + SORTS2[sortIndex].label);
+            setText(sortEl, res.items[0].type === "category" ? T("Provider order") : T("Sorted by") + " " + T(SORTS2[sortIndex].label));
             grid.onFocus(grid.current());
           }
         } catch (e) {
@@ -3181,7 +3190,7 @@
       generation++;
       pages = /* @__PURE__ */ new Map();
       items = [];
-      setText(sortEl, "Sorted by " + SORTS2[sortIndex].label);
+      setText(sortEl, T("Sorted by") + " " + T(SORTS2[sortIndex].label));
       grid.total = 0;
       grid.index = 0;
       grid.refresh();
@@ -4215,7 +4224,7 @@
       catRows.push({ r, d: h("span", "ll-cdot", r), t: h("span", "ll-ct", r), c: h("span", "ll-cn", r) });
     }
     const foot = h("div", "ll-foot", list);
-    foot.textContent = "\u25C0 Split screen  \xB7  \u25B6 Bouquets  \xB7  OK Watch  \xB7  F \u2605 Favorite  \xB7  Back";
+    foot.textContent = (isRTL() ? "\u25B6 " + T("Bouquets") + "  \xB7  \u25C0 " + T("Split screen") : "\u25C0 " + T("Split screen") + "  \xB7  \u25B6 " + T("Bouquets")) + "  \xB7  OK " + T("Watch") + "  \xB7  F \u2605 " + T("Favorite") + "  \xB7  " + T("Back");
     const numEl = h("div", "lb-number", root3);
     let item = null;
     let epg = null;
@@ -4324,16 +4333,20 @@
       art.referrerPolicy = "no-referrer";
       const logoSrc = it.logo ? server.image(it.logo, 160, 160) : "";
       toggleClass(art, "logo", !!logoSrc);
+      const clearArt = () => { art.onerror = null; art.removeAttribute("src"); };
       if (logoSrc) {
         art.onerror = () => {
           art.onerror = null;
           toggleClass(art, "logo", false);
-          art.src = fallback;
+          if (fallback) art.src = fallback;
+          else clearArt();
         };
         art.src = logoSrc;
-      } else {
-        art.onerror = null;
+      } else if (fallback) {
+        art.onerror = () => clearArt();
         art.src = fallback;
+      } else {
+        clearArt();
       }
       renderClock();
       fetchEpg(it);
@@ -4597,7 +4610,7 @@
             headFocus = false;
             break;
           }
-          sel = Math.min(chans.length - 1, sel + 1);
+          sel = chans.length ? (sel + 1) % chans.length : sel;
           break;
         case "pageup":
           sel = Math.max(0, sel - ROWS);
@@ -4606,12 +4619,14 @@
           sel = Math.min(chans.length - 1, sel + ROWS);
           break;
         case "left":
+          if (isRTL()) { openPicker(); return true; }
           if (onQuad) {
             closeList();
             onQuad();
           }
           return true;
         case "right":
+          if (isRTL()) { if (onQuad) { closeList(); onQuad(); } return true; }
           openPicker();
           return true;
         case "red":
@@ -4956,6 +4971,7 @@
     let cueTrack = null;
     let cueTimer = 0;
     let cueFor = null;
+    let bufTimer = 0;
     const playSession = uuid();
     const player = createPlayer(stage, {
       onTime(ms2) {
@@ -4969,7 +4985,12 @@
         if (seekTarget == null) renderProgress(position);
       },
       onBuffering(on) {
-        toggleClass(spinner, "on", on);
+        clearTimeout(bufTimer);
+        if (on) {
+          bufTimer = setTimeout(() => toggleClass(spinner, "on", true), 450);
+        } else {
+          toggleClass(spinner, "on", false);
+        }
       },
       onEnd() {
         finished();
@@ -8172,7 +8193,7 @@
   function FormScreen({ title, lead, fields, action, actionNote, hint, onSubmit, onDone, okText, busyText }) {
     const el3 = h("div", "screen picker form");
     const ambience = useAmbience();
-    h("h1", "picker-title", el3).textContent = title;
+    h("h1", "picker-title", el3).textContent = T(title);
     if (!isTizen) {
       const back2 = h("div", "back-btn", el3);
       back2.textContent = T("\u2039 Back");
@@ -8180,20 +8201,20 @@
         e.stopPropagation();
         back();
       });
-      h("div", "kbd-hint", el3).textContent = "\u2191 \u2193 move   Enter select   Esc back   or use the mouse";
+      h("div", "kbd-hint", el3).textContent = T("\u2191 \u2193 move   Enter select   Esc back   or use the mouse");
     }
     const list = h("div", "form-list", el3);
     if (lead) h("div", "form-lead", list).innerHTML = lead;
     const rows = fields.map((f) => {
       const row = h("div", "field", list);
-      h("span", "field-label", row).textContent = f.label;
+      h("span", "field-label", row).textContent = T(f.label);
       row.addEventListener("click", (e) => {
         e.stopPropagation();
         edit(fields.indexOf(f));
       });
       const input = h("input", "", row);
       input.type = f.secret ? "password" : "text";
-      input.placeholder = f.placeholder || "";
+      input.placeholder = T(f.placeholder || "");
       input.value = f.value || "";
       input.setAttribute("autocomplete", "off");
       input.addEventListener("focus", () => {
@@ -8204,15 +8225,15 @@
     });
     const n = rows.length;
     const go = h("div", "btn btn-wide", list);
-    h("span", "", go).textContent = action || "Connect";
-    if (actionNote) h("small", "", go).textContent = actionNote;
+    h("span", "", go).textContent = T(action || "Connect");
+    if (actionNote) h("small", "", go).textContent = T(actionNote);
     go.addEventListener("click", (e) => {
       e.stopPropagation();
       edit(n);
       submit();
     });
     const status = h("div", "login-status", list);
-    if (hint) h("div", "form-hint", list).innerHTML = hint;
+    if (hint) h("div", "form-hint", list).innerHTML = T(hint);
     let index = 0;
     let busy = false;
     function render() {
@@ -8236,10 +8257,10 @@
         setText(status, busyText || "Connecting\u2026");
         try {
           const info = yield onSubmit(values);
-          setText(status, okText ? okText(info) : "Connected to " + info.name);
+          setText(status, okText ? T(okText(info)) : T("Connected to") + " " + info.name);
           onDone();
         } catch (e) {
-          setText(status, e.message);
+          setText(status, T(e.message));
         } finally {
           busy = false;
         }
@@ -9810,9 +9831,11 @@
     function build() {
       list.innerHTML = "";
       items = [
-        { label: "Language", value: (LANGS.find((l) => l.id === curLang()) || LANGS[0]).label, run: () => {
+        { label: "Language", value: "\u2039  " + (LANGS.find((l) => l.id === curLang()) || LANGS[0]).label + "  \u203A", run: () => {}, lr: (d) => {
           const ids = LANGS.map((l) => l.id);
-          setLang(ids[(ids.indexOf(curLang()) + 1) % ids.length]);
+          const dd = isRTL() ? -d : d;
+          const i2 = (ids.indexOf(curLang()) + dd + ids.length) % ids.length;
+          setLang(ids[i2]);
           window.dispatchEvent(new Event("zenpro:restart"));
         } },
         { label: "Providers", value: (profiles().length || 0) + " " + T("saved"), run: () => push(ServersScreen({ onDone: restart2 })) },
@@ -9870,7 +9893,7 @@
             build();
           });
         }, lr: (d) => {
-          stepTheme(d);
+          stepTheme(isRTL() ? -d : d);
           build();
         } },
         { label: "Performance overlay", value: hudEnabled() ? "On" : "Off", run: () => {
@@ -9878,10 +9901,15 @@
           build();
         } }
       ];
-      items.forEach((it) => {
+      items.forEach((it, i) => {
         it.el = h("div", "setting", list);
         h("span", "setting-label", it.el).textContent = T(it.label);
         h("span", "setting-value", it.el).textContent = T(it.value) + (it.action ? "  \xB7  " + T(it.action) : "");
+        it.el.addEventListener("click", () => {
+          index = i;
+          render();
+          if (it.run) it.run();
+        });
       });
       render();
     }
@@ -10147,17 +10175,23 @@
         const icon = MH_ICONS[sec.key] || MH_ICONS.vod;
         cards.push({ icon, title: names[sec.key] || sec.title, run: () => openLibrary(sec), count: sec.key });
       });
-      cards.push({ icon: MH_ICONS.settings, title: "Settings", run: openSettings, small: true });
+      cards.push({ icon: MH_ICONS.settings, title: T("Settings"), run: openSettings, small: true });
       cards.forEach((c, i) => {
         c.el = h("div", "mh-card" + (c.small ? " small" : ""), wrap);
         const ic = h("div", "mh-ic", c.el);
         ic.innerHTML = c.icon;
-        h("div", "mh-t", c.el).textContent = c.title;
+        h("div", "mh-t", c.el).textContent = T(c.title);
         c.n = h("div", "mh-n", c.el);
         c.el.addEventListener("mouseenter", () => {
           idx = i;
           zone = "cards";
           render();
+        });
+        c.el.addEventListener("click", () => {
+          idx = i;
+          zone = "cards";
+          render();
+          if (c.run) c.run();
         });
       });
       idx = Math.min(idx, cards.length - 1);
@@ -10274,7 +10308,7 @@
     const infoName = h("div", "lb-name", info);
     const infoCat = h("div", "lb-cat", info);
     const infoRes = h("div", "lb-res", info);
-    h("div", "lb-hint", info).textContent = "\u25C4 \u25BA  Categories / Channels   \u00B7   OK  Full screen   \u00B7   Hold OK  \u2605   \u00B7   \u25BA from channels: \u2605 / Search   \u00B7   Back";
+    h("div", "lb-hint", info).textContent = "\u25C4 \u25BA  " + T("Categories / Channels") + "   \u00B7   OK  " + T("Full screen") + "   \u00B7   Hold OK  \u2605   \u00B7   " + (isRTL() ? "\u25C4" : "\u25BA") + " " + T("from channels: \u2605 / Search") + "   \u00B7   " + T("Back");
     let cats = [];
     let chans = [];
     let ci = 0;
@@ -10802,17 +10836,14 @@
           return true;
         }
         if (zone === "tools") {
+          const goPrev = () => { if (ti > 0) ti--; else zone = listZone(); paintAll(); };
+          const goNext = () => { if (ti < 1) { ti++; paintTools(); } };
           if (action === "left") {
-            if (ti > 0) ti--;
-            else zone = listZone();
-            paintAll();
+            isRTL() ? goNext() : goPrev();
             return true;
           }
           if (action === "right") {
-            if (ti < 1) {
-              ti++;
-              paintTools();
-            }
+            isRTL() ? goPrev() : goNext();
             return true;
           }
           if (action === "up" || action === "down") {
@@ -10827,7 +10858,7 @@
           }
           return false;
         }
-        if (action === "right" && zone === "chs") {
+        if (action === (isRTL() ? "left" : "right") && zone === "chs") {
           zone = "tools";
           ti = 0;
           paintAll();
@@ -10849,7 +10880,7 @@
               selectCat();
             }
           } else if (chans.length) {
-            hi = Math.max(0, Math.min(chans.length - 1, hi + d));
+            hi = (hi + d + chans.length) % chans.length;
             paintChans();
             paintInfo();
             schedulePreview();
@@ -11205,7 +11236,7 @@
         if (n.icon && !navItems[i - 1].icon) h("i", "nav-sep", navTrack);
         n.el = h("div", "nav-item" + (n.icon ? " nav-icon" : ""), navTrack);
         if (n.icon) n.el.innerHTML = n.icon;
-        else h("span", "", n.el).textContent = n.label;
+        else h("span", "", n.el).textContent = T(n.label);
       });
       renderNav();
     }
@@ -11588,6 +11619,10 @@
     { id: "de", label: "Deutsch", rtl: false },
     { id: "fr", label: "Fran\u00e7ais", rtl: false }
   ];
+  function isRTL() {
+    const l = LANGS.find((x) => x.id === curLang());
+    return !!(l && l.rtl);
+  }
   function curLang() {
     var v = get("lang", "en");
     return LANGS.some(function(l) { return l.id === v; }) ? v : "en";
@@ -11606,6 +11641,16 @@
   }
   var I18N = {
     "Settings": ["\u0627\u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a", "Ajustes", "Einstellungen", "Param\u00e8tres"],
+    "Home": ["\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629", "Inicio", "Start", "Accueil"],
+    "Servers": ["\u0627\u0644\u0645\u0632\u0648\u0651\u062f\u0648\u0646", "Servidores", "Server", "Serveurs"],
+    "Categories / Channels": ["\u0627\u0644\u0623\u0642\u0633\u0627\u0645 / \u0627\u0644\u0642\u0646\u0648\u0627\u062a", "Categor\u00edas / Canales", "Kategorien / Sender", "Cat\u00e9gories / Cha\u00eenes"],
+    "Full screen": ["\u0634\u0627\u0634\u0629 \u0643\u0627\u0645\u0644\u0629", "Pantalla completa", "Vollbild", "Plein \u00e9cran"],
+    "from channels: \u2605 / Search": ["\u0645\u0646 \u0627\u0644\u0642\u0646\u0648\u0627\u062a: \u2605 / \u0628\u062d\u062b", "desde canales: \u2605 / Buscar", "von Sendern: \u2605 / Suche", "depuis les cha\u00eenes\u00a0: \u2605 / Recherche"],
+    "Bouquets": ["\u0627\u0644\u0628\u0627\u0642\u0627\u062a", "Paquetes", "Bouquets", "Bouquets"],
+    "Split screen": ["\u0634\u0627\u0634\u0629 \u0645\u0642\u0633\u0651\u0645\u0629", "Pantalla dividida", "Geteilter Bildschirm", "\u00c9cran partag\u00e9"],
+    "Watch": ["\u0645\u0634\u0627\u0647\u062f\u0629", "Ver", "Ansehen", "Regarder"],
+    "Favorite": ["\u0645\u0641\u0636\u0644\u0629", "Favorito", "Favorit", "Favori"],
+    "Back": ["\u0631\u062c\u0648\u0639", "Atr\u00e1s", "Zur\u00fcck", "Retour"],
     "Providers": ["\u0627\u0644\u0645\u0632\u0648\u062f\u0648\u0646", "Proveedores", "Anbieter", "Fournisseurs"],
     "saved": ["\u0645\u062d\u0641\u0648\u0638", "guardado(s)", "gespeichert", "enregistr\u00e9(s)"],
     "MAC address": ["\u0639\u0646\u0648\u0627\u0646 MAC", "Direcci\u00f3n MAC", "MAC-Adresse", "Adresse MAC"],
@@ -11647,6 +11692,33 @@
     "\u2605 Favorites mode \u00b7 OK on a channel adds / removes it \u00b7 Back to finish": ["\u2605 \u0648\u0636\u0639 \u0627\u0644\u0645\u0641\u0636\u0644\u0629 \u00b7 OK \u0639\u0644\u0649 \u0642\u0646\u0627\u0629 \u064a\u0636\u064a\u0641\u0647\u0627 \u0623\u0648 \u064a\u062d\u0630\u0641\u0647\u0627 \u00b7 Back \u0644\u0644\u0625\u0646\u0647\u0627\u0621", "\u2605 Modo favoritos \u00b7 OK en un canal lo a\u00f1ade o lo quita \u00b7 Back para terminar", "\u2605 Favoritenmodus \u00b7 OK bei einem Sender f\u00fcgt ihn hinzu/entfernt ihn \u00b7 Back zum Beenden", "\u2605 Mode favoris \u00b7 OK sur une cha\u00eene l'ajoute ou la retire \u00b7 Back pour terminer"],
     "You have the latest version": ["\u0644\u062f\u064a\u0643 \u0623\u062d\u062f\u062b \u0625\u0635\u062f\u0627\u0631", "Tienes la \u00faltima versi\u00f3n", "Du hast die neueste Version", "Vous avez la derni\u00e8re version"],
     "Can't reach the update service": ["\u062a\u0639\u0630\u0651\u0631 \u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u062e\u062f\u0645\u0629 \u0627\u0644\u062a\u062d\u062f\u064a\u062b", "No se puede contactar con el servicio de actualizaciones", "Update-Dienst nicht erreichbar", "Impossible de joindre le service de mise \u00e0 jour"],
+    "Enter PIN": ["\u0623\u062f\u062e\u0644 \u0631\u0645\u0632 PIN", "Introduce el PIN", "PIN eingeben", "Entrez le code PIN"],
+    "Set a PIN": ["\u0636\u0639 \u0631\u0645\u0632 PIN", "Establece un PIN", "PIN festlegen", "D\u00e9finir un code PIN"],
+    "PIN": ["\u0631\u0645\u0632 PIN", "PIN", "PIN", "Code PIN"],
+    "New PIN": ["\u0631\u0645\u0632 PIN \u062c\u062f\u064a\u062f", "Nuevo PIN", "Neue PIN", "Nouveau code PIN"],
+    "4 digits": ["4 \u0623\u0631\u0642\u0627\u0645", "4 d\u00edgitos", "4 Ziffern", "4 chiffres"],
+    "Unlock": ["\u0641\u062a\u062d \u0627\u0644\u0642\u0641\u0644", "Desbloquear", "Entsperren", "D\u00e9verrouiller"],
+    "Unlocked": ["\u062a\u0645 \u0627\u0644\u0641\u062a\u062d", "Desbloqueado", "Entsperrt", "D\u00e9verrouill\u00e9"],
+    "Save PIN": ["\u062d\u0641\u0638 \u0627\u0644\u0631\u0645\u0632", "Guardar PIN", "PIN speichern", "Enregistrer le code PIN"],
+    "PIN saved": ["\u062a\u0645 \u062d\u0641\u0638 \u0627\u0644\u0631\u0645\u0632", "PIN guardado", "PIN gespeichert", "Code PIN enregistr\u00e9"],
+    "This bouquet is locked": ["\u0647\u0630\u0647 \u0627\u0644\u0628\u0627\u0642\u0629 \u0645\u0642\u0641\u0644\u0629", "Este paquete est\u00e1 bloqueado", "Dieses Bouquet ist gesperrt", "Ce bouquet est verrouill\u00e9"],
+    "Adult bouquets will ask for it": ["\u0633\u062a\u0637\u0644\u0628\u0647 \u0627\u0644\u0628\u0627\u0642\u0627\u062a \u0644\u0644\u0628\u0627\u0644\u063a\u064a\u0646", "Los paquetes para adultos lo pedir\u00e1n", "Bouquets f\u00fcr Erwachsene fragen danach", "Les bouquets adultes le demanderont"],
+    "Choose 4 digits. Without the PIN, adult bouquets stay locked until you close the app.": ["\u0627\u062e\u062a\u0631 4 \u0623\u0631\u0642\u0627\u0645. \u0628\u062f\u0648\u0646 \u0627\u0644\u0631\u0645\u0632 \u062a\u0628\u0642\u0649 \u0628\u0627\u0642\u0627\u062a \u0627\u0644\u0628\u0627\u0644\u063a\u064a\u0646 \u0645\u0642\u0641\u0644\u0629 \u062d\u062a\u0649 \u062a\u063a\u0644\u0642 \u0627\u0644\u062a\u0637\u0628\u064a\u0642.", "Elige 4 d\u00edgitos. Sin el PIN, los paquetes para adultos permanecen bloqueados hasta que cierres la app.", "W\u00e4hle 4 Ziffern. Ohne PIN bleiben Bouquets f\u00fcr Erwachsene gesperrt, bis du die App schlie\u00dft.", "Choisissez 4 chiffres. Sans le code PIN, les bouquets adultes restent verrouill\u00e9s jusqu'\u00e0 la fermeture de l'application."],
+    "Wrong PIN.": ["\u0631\u0645\u0632 \u062e\u0627\u0637\u0626.", "PIN incorrecto.", "Falsche PIN.", "Code PIN incorrect."],
+    "The PIN must be exactly 4 digits.": ["\u064a\u062c\u0628 \u0623\u0646 \u064a\u0643\u0648\u0646 \u0627\u0644\u0631\u0645\u0632 4 \u0623\u0631\u0642\u0627\u0645 \u0628\u0627\u0644\u0636\u0628\u0637.", "El PIN debe tener exactamente 4 d\u00edgitos.", "Die PIN muss genau 4 Ziffern haben.", "Le code PIN doit comporter exactement 4 chiffres."],
+    "Connect": ["\u0627\u062a\u0635\u0627\u0644", "Conectar", "Verbinden", "Connecter"],
+    "Connected to": ["\u0645\u062a\u0635\u0644 \u0628\u0640", "Conectado a", "Verbunden mit", "Connect\u00e9 \u00e0"],
+    "\u2191 \u2193 move   Enter select   Esc back   or use the mouse": ["\u2191 \u2193 \u062a\u0646\u0642\u0644   Enter \u0627\u062e\u062a\u064a\u0627\u0631   Esc \u0631\u062c\u0648\u0639   \u0623\u0648 \u0627\u0633\u062a\u0639\u0645\u0644 \u0627\u0644\u0641\u0623\u0631\u0629", "\u2191 \u2193 mover   Enter seleccionar   Esc atr\u00e1s   o usa el rat\u00f3n", "\u2191 \u2193 bewegen   Enter ausw\u00e4hlen   Esc zur\u00fcck   oder Maus benutzen", "\u2191 \u2193 d\u00e9placer   Entr\u00e9e s\u00e9lectionner   \u00c9chap retour   ou utiliser la souris"],
+    "Provider order": ["\u062a\u0631\u062a\u064a\u0628 \u0627\u0644\u0645\u0632\u0648\u0651\u062f", "Orden del proveedor", "Anbieterreihenfolge", "Ordre du fournisseur"],
+    "A\u2013Z": ["\u0623-\u064a", "A\u2013Z", "A\u2013Z", "A\u2013Z"],
+    "Recently added": ["\u0623\u0636\u064a\u0641 \u0645\u0624\u062e\u0631\u064b\u0627", "A\u00f1adido recientemente", "K\u00fcrzlich hinzugef\u00fcgt", "Ajout\u00e9 r\u00e9cemment"],
+    "Release date": ["\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0625\u0635\u062f\u0627\u0631", "Fecha de estreno", "Ver\u00f6ffentlichungsdatum", "Date de sortie"],
+    "Rating": ["\u0627\u0644\u062a\u0642\u064a\u064a\u0645", "Valoraci\u00f3n", "Bewertung", "\u00c9valuation"],
+    "Sorted by": ["\u0645\u0631\u062a\u0651\u0628 \u062d\u0633\u0628", "Ordenado por", "Sortiert nach", "Tri\u00e9 par"],
+    "Live TV": ["\u0627\u0644\u0628\u062b \u0627\u0644\u0645\u0628\u0627\u0634\u0631", "TV en vivo", "Live-TV", "TV en direct"],
+    "Movies": ["\u0627\u0644\u0623\u0641\u0644\u0627\u0645", "Pel\u00edculas", "Filme", "Films"],
+    "Series": ["\u0627\u0644\u0645\u0633\u0644\u0633\u0644\u0627\u062a", "Series", "Serien", "S\u00e9ries"],
+    "Providers": ["\u0627\u0644\u0645\u0632\u0648\u0651\u062f\u0648\u0646", "Proveedores", "Anbieter", "Fournisseurs"],
     "Update failed": ["\u0641\u0634\u0644 \u0627\u0644\u062a\u062d\u062f\u064a\u062b", "Error en la actualizaci\u00f3n", "Update fehlgeschlagen", "\u00c9chec de la mise \u00e0 jour"],
     "The update could not be downloaded or verified. Your current version keeps working.": ["\u062a\u0639\u0630\u0651\u0631 \u062a\u0646\u0632\u064a\u0644 \u0627\u0644\u062a\u062d\u062f\u064a\u062b \u0623\u0648 \u0627\u0644\u062a\u062d\u0642\u0642 \u0645\u0646\u0647. \u0627\u0644\u0646\u0633\u062e\u0629 \u0627\u0644\u062d\u0627\u0644\u064a\u0629 \u062a\u0633\u062a\u0645\u0631 \u0628\u0627\u0644\u0639\u0645\u0644.", "No se pudo descargar o verificar la actualizaci\u00f3n. Tu versi\u00f3n actual sigue funcionando.", "Das Update konnte nicht heruntergeladen oder gepr\u00fcft werden. Deine aktuelle Version l\u00e4uft weiter.", "Impossible de t\u00e9l\u00e9charger ou de v\u00e9rifier la mise \u00e0 jour. Votre version actuelle continue de fonctionner."]
   };
@@ -11658,6 +11730,7 @@
     var row = I18N[s];
     return row && row[idx] ? row[idx] : s;
   }
+
 
   function boot() {
     applyLangDir();

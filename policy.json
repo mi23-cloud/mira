@@ -7,10 +7,10 @@
   "support": "",
   "activationServer": "",
   "update": {
-    "version": "1.0.3",
+    "version": "1.1.1",
     "url": "https://raw.githubusercontent.com/mi23-cloud/mira/main/app.bundle.js",
-    "sig": "lGvzpz+yj+InJqWOcpzBVeYQu8v+iyLQC1h8w2C4Zwns1znyBRXNM7w7Oy0nEvFf7UOMYWl3/ibFkN9ZGp4qCg==",
-    "notes": "Champions Blue أفتح، اشتراكات اللوحة تظهر باسم Provider فقط",
-    "size": 464922
+    "sig": "qas8DMoegmzytU5W5Gk6bQakLF9CA8fnwnaNpC+brCWSF+T6I3x1+kK2MvWiwZuIW77pl1BURlXRuVA47pueCA==",
+    "notes": "إصلاح: شعار القناة العالق في شريط المعلومات، ووميض دائرة التحميل العابر أثناء البث السلس",
+    "size": 472907
   }
 }
