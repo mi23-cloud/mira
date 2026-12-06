@@ -7,10 +7,10 @@
   "support": "",
   "activationServer": "",
   "update": {
-    "version": "1.1.1",
+    "version": "1.2.0",
     "url": "https://raw.githubusercontent.com/mi23-cloud/mira/main/app.bundle.js",
-    "sig": "qas8DMoegmzytU5W5Gk6bQakLF9CA8fnwnaNpC+brCWSF+T6I3x1+kK2MvWiwZuIW77pl1BURlXRuVA47pueCA==",
-    "notes": "إصلاح: شعار القناة العالق في شريط المعلومات، ووميض دائرة التحميل العابر أثناء البث السلس",
-    "size": 472907
+    "sig": "pr/nrfv+bpUifDdhVEOU7siKGqMZIymSvDJoC7tNh/WVhbM5WSZo3k4DK0J8nMciixqanAppDBsufv0m3bi6Dg==",
+    "notes": "جديد: قائمة Recent (آخر القنوات المشاهدة) فوق المفضلة في قائمة القنوات المباشرة، وإبلاغ لوحة التحكم بالحسابات المضافة من التطبيق",
+    "size": 477121
   }
 }
