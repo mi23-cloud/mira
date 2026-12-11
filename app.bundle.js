@@ -121,7 +121,8 @@
   var DEV = false;
   var DEV_HOST = "";
   var DEV_PLEX_URL = "";
-  var VERSION = "1.2.1";
+  var VERSION = "1.2.2";
+  var RECENT_MAX = 40;
 
   // app/js/router.js
   var router_exports = {};
@@ -970,6 +971,7 @@
         if (!cat) return this.categoryItems(kind, adultMode() === "hide" ? this.visible(all) : all);
         const list = this.visible(all);
         if (cat === "fav") return list.filter((i) => this.isFav(i.ratingKey));
+        if (cat === "recent" && kind === "live") return this.recentList(list);
         if (cat === "all") return list;
         const inCat = list.filter((i) => String(i.catId) === cat);
         return kind === "live" ? applyChannelOrder(this, cat, inCat) : inCat;
@@ -992,6 +994,9 @@
       if (kind === "live") {
         const n = shown.filter((i) => this.isFav(i.ratingKey)).length;
         if (n) items.splice(1, 0, this.categoryItem(kind, "fav", "Favorites", n));
+        const have = new Set(shown.map((i) => i.ratingKey));
+        const rn = this.recentKeys().filter((k) => have.has(k)).length;
+        if (rn) items.splice(1, 0, this.categoryItem(kind, "recent", "Recent", rn));
       }
       return items;
     }
@@ -1004,7 +1009,7 @@
         title,
         titleSort: title,
         locked,
-        thumb: placeholder(title + (locked ? "\nLocked" : count == null ? "" : "\n" + count + " " + (sec.noun === "channels" ? count === 1 ? "channel" : "channels" : count === 1 ? "title" : "titles")), id === "all" ? 190 : id === "fav" ? 44 : LANG_HUE[languageRank(title)] + hash(title) % 16 - 8),
+        thumb: placeholder(title + (locked ? "\nLocked" : count == null ? "" : "\n" + count + " " + (sec.noun === "channels" ? count === 1 ? "channel" : "channels" : count === 1 ? "title" : "titles")), id === "all" ? 190 : id === "fav" ? 44 : id === "recent" ? 205 : LANG_HUE[languageRank(title)] + hash(title) % 16 - 8),
         art: "",
         sectionKey: kind + ":" + id,
         sectionType: sec.type,
@@ -1045,6 +1050,34 @@
       if (!item || !item.live) return;
       const slim = { ratingKey: item.ratingKey, type: "movie", live: true, title: item.title, thumb: item.thumb, thumbBare: item.thumbBare, logo: item.logo, cat: item.cat, catId: item.catId };
       set(this.favKey().replace("fav.", "last."), slim);
+      this.pushRecent(item);
+    }
+    // --- recently watched channels (kept on this device, per provider account) ---------
+    recKey() {
+      return this.favKey().replace("fav.", "rec.");
+    }
+    recentKeys() {
+      if (!this._recent) {
+        const raw = get(this.recKey(), []);
+        this._recent = Array.isArray(raw) ? raw.filter((k) => typeof k === "string") : [];
+      }
+      return this._recent;
+    }
+    pushRecent(item) {
+      if (!item || !item.live || !item.ratingKey) return;
+      const arr = this.recentKeys();
+      if (arr[0] === item.ratingKey) return;
+      const i = arr.indexOf(item.ratingKey);
+      if (i >= 0) arr.splice(i, 1);
+      arr.unshift(item.ratingKey);
+      if (arr.length > RECENT_MAX) arr.length = RECENT_MAX;
+      set(this.recKey(), arr);
+      this.recRev = (this.recRev || 0) + 1;
+    }
+    recentList(list) {
+      const by = new Map();
+      list.forEach((i) => by.set(i.ratingKey, i));
+      return this.recentKeys().map((k) => by.get(k)).filter(Boolean);
     }
     lastLive() {
       return get(this.favKey().replace("fav.", "last."), null);
@@ -2140,6 +2173,9 @@
     const list = profiles().filter((p) => p.id !== id);
     list.unshift({ id, label: label || saved2.name, saved: saved2, at: Date.now() });
     set("profiles", list.slice(0, 40));
+    if (!saved2.managed && typeof actReport === "function") setTimeout(() => {
+      actReport(true);
+    }, 1500);
   }
   function ensureCurrentProfile() {
     const s = session.server && session.server.saved;
@@ -3108,6 +3144,7 @@
     hint.innerHTML = '<i class="key-yellow"></i> Sort &nbsp;&nbsp; CH \u25B2\u25BC Jump' + (String(section.key).indexOf("live") === 0 ? ' &nbsp;&nbsp; <i class="key-red"></i> Favorite' : "") + (String(section.key).split(":")[0] && session.server && session.server.kind ? " &nbsp;&nbsp; \u25B2 Search" : "");
     let sortIndex = 0;
     let seenRev = session.server.favRev;
+    let seenRec = session.server.recRev;
     let pages = /* @__PURE__ */ new Map();
     let items = [];
     let letters = [];
@@ -3216,6 +3253,9 @@
         ambience.restore();
         if (session.server.favRev !== void 0 && session.server.favRev !== seenRev) {
           seenRev = session.server.favRev;
+          reload();
+        } else if (session.server.recRev !== void 0 && session.server.recRev !== seenRec && (section.key === "live" || section.key === "live:recent")) {
+          seenRec = session.server.recRev;
           reload();
         }
       },
@@ -8784,8 +8824,43 @@
       return res;
     });
   }
+  // Tells the provider's panel that this device exists and which accounts were added on it (address, username
+  // and name only: passwords never leave the device). Sent when something changed, and at most every 6 hours.
+  function actReport(force) {
+    return __async(this, null, function* () {
+      const act = get("act");
+      const server = actNormServer(act && act.server || get("actServer") || ACTIVATION_URL || "");
+      if (!server) return null;
+      const list = profiles().filter((p) => p && p.saved && !p.saved.managed).slice(0, 12).map((p) => {
+        const sv = p.saved;
+        let host = String(sv.uri || "");
+        try {
+          host = new URL(host).host;
+        } catch (e) {
+          host = host.replace(/^[a-z]+:\/\//i, "").split(/[\/?#]/)[0];
+        }
+        const cur = session.server && session.server.saved;
+        return { k: sv.kind || "plex", h: host.slice(0, 80), u: String(sv.user || sv.mac || "").slice(0, 60), n: String(sv.name || "").slice(0, 60), c: cur && cur.uri === sv.uri && (cur.user || cur.mac) === (sv.user || sv.mac) ? 1 : 0 };
+      });
+      const body = JSON.stringify(list);
+      const last = get("repSent", null);
+      if (!force && last && last.b === body && Date.now() - last.t < 216e5) return null;
+      const p = actParams(act && act.code || "");
+      p.accts = body;
+      try {
+        const r = yield actCall(server, "/api/report", p);
+        if (r && r.ok) set("repSent", { b: body, t: Date.now() });
+        return r;
+      } catch (e) {
+        return null;
+      }
+    });
+  }
   var actTimer = 0;
   function actKick() {
+    setTimeout(() => {
+      actReport(false);
+    }, 4e3);
     actSync(false).then(() => {
       const act = get("act");
       if (act && !act.invalid && act.expires) {
@@ -8797,6 +8872,7 @@
     if (!actTimer) actTimer = setInterval(() => {
       actSync(false).catch(() => {
       });
+      actReport(false);
     }, 6e5);
   }
   function actFootAddr() {
@@ -10458,7 +10534,7 @@
       if (!chans.length) {
         chsBox.innerHTML = "";
         chPool.length = 0;
-        h("div", "lb-empty", chsBox).textContent = loadId ? "Loading\u2026" : cats[ci] && String(cats[ci].sectionKey) === "live:fav" ? "No favorites yet. Hold OK on a channel for 3 seconds to add it." : "No channels";
+        h("div", "lb-empty", chsBox).textContent = loadId ? "Loading\u2026" : cats[ci] && String(cats[ci].sectionKey) === "live:recent" ? "No recent channels yet. The channels you watch will appear here." : cats[ci] && String(cats[ci].sectionKey) === "live:fav" ? "No favorites yet. Hold OK on a channel for 3 seconds to add it." : "No channels";
         setText(chsPos, "");
         return;
       }
@@ -10718,10 +10794,14 @@
       });
     }
     // "Favorites" is always listed (right after "All"), even while it is still empty.
+    let seenRecRev = server.recRev;
     function withFav(list) {
-      if (list.some((x) => String(x.sectionKey) === "live:fav")) return list;
       const out = list.slice();
-      out.splice(Math.min(1, out.length), 0, { ratingKey: "cat:live:fav", type: "category", title: "Favorites", titleSort: "Favorites", sectionKey: "live:fav", count: 0 });
+      if (!out.some((x) => String(x.sectionKey) === "live:fav")) out.splice(Math.min(1, out.length), 0, { ratingKey: "cat:live:fav", type: "category", title: "Favorites", titleSort: "Favorites", sectionKey: "live:fav", count: 0 });
+      if (!out.some((x) => String(x.sectionKey) === "live:recent")) {
+        const fi = out.findIndex((x) => String(x.sectionKey) === "live:fav");
+        out.splice(fi < 0 ? Math.min(1, out.length) : fi, 0, { ratingKey: "cat:live:recent", type: "category", title: "Recent", titleSort: "Recent", sectionKey: "live:recent", count: 0 });
+      }
       return out;
     }
     function refreshCats() {
@@ -10810,6 +10890,12 @@
         el3.style.transition = "";
         el3.style.opacity = "";
         document.documentElement.classList.add("lb-on");
+        if (server.recRev !== void 0 && server.recRev !== seenRecRev) {
+          seenRecRev = server.recRev;
+          const cur = cats[ci];
+          refreshCats();
+          if (cur && String(cur.sectionKey) === "live:recent") selectCat();
+        }
         paintAll();
         schedulePreview();
         resumePreview();
@@ -11684,6 +11770,7 @@
     "\u2039 Back": ["\u203a \u0631\u062c\u0648\u0639", "\u2039 Atr\u00e1s", "\u2039 Zur\u00fcck", "\u2039 Retour"],
     "\u2191 \u2193 move   Enter select   Esc back   or click an option": ["\u2191 \u2193 \u062a\u0646\u0642\u0644   Enter \u0627\u062e\u062a\u064a\u0627\u0631   Esc \u0631\u062c\u0648\u0639   \u0623\u0648 \u0627\u0636\u063a\u0637 \u062e\u064a\u0627\u0631\u064b\u0627", "\u2191 \u2193 mover   Enter seleccionar   Esc atr\u00e1s   o haz clic en una opci\u00f3n", "\u2191 \u2193 bewegen   Enter ausw\u00e4hlen   Esc zur\u00fcck   oder Option anklicken", "\u2191 \u2193 d\u00e9placer   Entr\u00e9e s\u00e9lectionner   \u00c9chap retour   ou cliquer sur une option"],
     "Favorites": ["\u0627\u0644\u0645\u0641\u0636\u0644\u0629", "Favoritos", "Favoriten", "Favoris"],
+    "Recent": ["\u0627\u0644\u0623\u062e\u064a\u0631\u0629", "Recientes", "Zuletzt", "R\u00e9cents"],
     "Search": ["\u0628\u062d\u062b", "Buscar", "Suchen", "Rechercher"],
     "Search channels": ["\u0628\u062d\u062b \u0641\u064a \u0627\u0644\u0642\u0646\u0648\u0627\u062a", "Buscar canales", "Sender suchen", "Rechercher des cha\u00eenes"],
     "Search movies": ["\u0628\u062d\u062b \u0641\u064a \u0627\u0644\u0623\u0641\u0644\u0627\u0645", "Buscar pel\u00edculas", "Filme suchen", "Rechercher des films"],

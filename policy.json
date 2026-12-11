@@ -7,10 +7,10 @@
   "support": "",
   "activationServer": "",
   "update": {
-    "version": "1.2.1",
+    "version": "1.2.2",
     "url": "https://raw.githubusercontent.com/mi23-cloud/mira/main/app.bundle.js",
-    "sig": "2nkRGMlbTI81XQrxWojlsptWOsQHvktyTyUqjzIjIkmFDBZowDVHyvb2eS6fdJ6AGS4zHAUq7cVwfe3AXyYLBw==",
-    "notes": "اختبار: إعادة كود 1.1.1 الأصلي (للمقارنة)",
-    "size": 472907
+    "sig": "vMaiUb1zr0Lzam9WVAeV7fHK+HvG/w9kbu/MjysEm58AIrd8kM/CsM8dXSi+QqyYQ8DCKg7FXsi9tiZgdExgDw==",
+    "notes": "إضافة قائمة Recent (آخر القنوات المشاهدة) فوق المفضلة",
+    "size": 477121
   }
 }
